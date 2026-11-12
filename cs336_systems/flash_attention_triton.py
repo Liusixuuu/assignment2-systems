@@ -18,6 +18,7 @@ def flash_fwd_kernel(Q_ptr, K_ptr, V_ptr, O_ptr, L_ptr,
     D: tl.constexpr,
     Q_TILE_SIZE: tl.constexpr,
     K_TILE_SIZE: tl.constexpr,
+    is_causal: tl.constexpr,
     ):
     # Program indices: grid is (T_q, batch_size)
     query_tile_index = tl.program_id(0)
@@ -86,6 +87,12 @@ def flash_fwd_kernel(Q_ptr, K_ptr, V_ptr, O_ptr, L_ptr,
         K_j, V_j = tl.load(K_block_ptr), tl.load(V_block_ptr)
         # TODO: S_ij = Q_i @ K_j^T * scale
         S_ij = tl.dot(Q_i, tl.trans(K_j)) * scale
+        if is_causal:
+            # Global positions of this tile's queries (rows) and keys (columns)
+            q_idx = query_tile_index * Q_TILE_SIZE + tl.arange(0, Q_TILE_SIZE)
+            k_idx = j * K_TILE_SIZE + tl.arange(0, K_TILE_SIZE)
+            # A query may attend to keys at or before its own position; -1e6 (not -inf) avoids NaN
+            S_ij = S_ij + tl.where(q_idx[:, None] >= k_idx[None, :], 0.0, -1e6)
         # TODO: update m_i, compute P_ij, correction, l_i
         m_new = tl.maximum(m_i, tl.max(S_ij, axis=1))
         P_ij = tl.exp(S_ij - m_new[:, None])
@@ -105,6 +112,86 @@ def flash_fwd_kernel(Q_ptr, K_ptr, V_ptr, O_ptr, L_ptr,
     # TODO: store O_i (cast to O_block_ptr.type.element_ty) and L_i
     tl.store(O_block_ptr, O_i)
     tl.store(L_block_ptr, L_i)
+
+
+@triton.jit
+def flash_bwd_dq_kernel(Q_ptr, K_ptr, V_ptr, O_ptr, dO_ptr, L_ptr, dQ_ptr,
+    stride_qb, stride_qq, stride_qd,
+    stride_kb, stride_kk, stride_kd,
+    stride_vb, stride_vk, stride_vd,
+    stride_ob, stride_oq, stride_od,
+    stride_dob, stride_doq, stride_dod,
+    stride_lb, stride_lq,
+    stride_dqb, stride_dqq, stride_dqd,
+    N_QUERIES, N_KEYS,
+    scale,
+    D: tl.constexpr,
+    Q_TILE_SIZE: tl.constexpr,
+    K_TILE_SIZE: tl.constexpr,
+    is_causal: tl.constexpr,
+    ):
+    # Program indices: grid is (T_q, batch_size). Each program owns one query tile of dQ.
+
+    # TODO: block pointers for the current query tile: Q, O, dO, dQ, L
+    # TODO: block pointers for key tile 0: K, V
+
+    # TODO: load Q_i, O_i, dO_i, L_i
+    # TODO: D_i: (Q_TILE_SIZE,)
+
+    # TODO: on-chip running state: dQ_i: (Q_TILE_SIZE, D)
+
+    # Single loop over key tiles j = 0 .. T_k - 1
+    #     TODO: load K_j, V_j
+    #     TODO: S_ij: (Q_TILE_SIZE, K_TILE_SIZE), with the same causal mask as forward
+    #     TODO: P_ij: (Q_TILE_SIZE, K_TILE_SIZE)
+    #     TODO: dP_ij: (Q_TILE_SIZE, K_TILE_SIZE)
+    #     TODO: dS_ij: (Q_TILE_SIZE, K_TILE_SIZE)
+    #     TODO: accumulate into dQ_i
+    #     TODO: advance K_block_ptr and V_block_ptr
+
+    # TODO: store dQ_i
+    pass
+
+
+@triton.jit
+def flash_bwd_dk_dv_kernel(Q_ptr, K_ptr, V_ptr, O_ptr, dO_ptr, L_ptr, dK_ptr, dV_ptr,
+    stride_qb, stride_qq, stride_qd,
+    stride_kb, stride_kk, stride_kd,
+    stride_vb, stride_vk, stride_vd,
+    stride_ob, stride_oq, stride_od,
+    stride_dob, stride_doq, stride_dod,
+    stride_lb, stride_lq,
+    stride_dkb, stride_dkk, stride_dkd,
+    stride_dvb, stride_dvk, stride_dvd,
+    N_QUERIES, N_KEYS,
+    scale,
+    D: tl.constexpr,
+    Q_TILE_SIZE: tl.constexpr,
+    K_TILE_SIZE: tl.constexpr,
+    is_causal: tl.constexpr,
+    ):
+    # Program indices: grid is (T_k, batch_size). Each program owns one key tile of dK and dV.
+
+    # TODO: block pointers for the current key tile: K, V, dK, dV
+    # TODO: block pointers for query tile 0: Q, O, dO, L
+
+    # TODO: load K_j, V_j
+
+    # TODO: on-chip running state: dK_j, dV_j: (K_TILE_SIZE, D)
+
+    # Single loop over query tiles i = 0 .. T_q - 1
+    #     TODO: load Q_i, O_i, dO_i, L_i
+    #     TODO: D_i: (Q_TILE_SIZE,)
+    #     TODO: S_ij: (Q_TILE_SIZE, K_TILE_SIZE), with the same causal mask as forward
+    #     TODO: P_ij: (Q_TILE_SIZE, K_TILE_SIZE)
+    #     TODO: accumulate into dV_j
+    #     TODO: dP_ij: (Q_TILE_SIZE, K_TILE_SIZE)
+    #     TODO: dS_ij: (Q_TILE_SIZE, K_TILE_SIZE)
+    #     TODO: accumulate into dK_j
+    #     TODO: advance Q, O, dO, and L block pointers
+
+    # TODO: store dK_j and dV_j
+    pass
 
 
 class FlashAttentionTriton(torch.autograd.Function):
@@ -144,6 +231,7 @@ class FlashAttentionTriton(torch.autograd.Function):
             D=d,
             Q_TILE_SIZE=Q_TILE_SIZE,
             K_TILE_SIZE=K_TILE_SIZE,
+            is_causal=is_causal,
         )
 
         ctx.save_for_backward(Q, K, V, O, L)
@@ -152,4 +240,16 @@ class FlashAttentionTriton(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx: FunctionCtx, dO: Float[Tensor, " batch queries d"]):
+        Q, K, V, O, L = ctx.saved_tensors
+        is_causal = ctx.is_causal
+
+        # TODO: make dO contiguous
+        # TODO: read batch_size, N_q, N_k, d from the shapes; set tile sizes, T_q, T_k, scale (match forward)
+
+        # TODO: allocate dQ, dK, dV
+
+        # TODO: launch flash_bwd_dq_kernel on grid (T_q, batch_size)
+        # TODO: launch flash_bwd_dk_dv_kernel on grid (T_k, batch_size)
+
+        # TODO: return dQ, dK, dV, None  (one entry per forward input; is_causal gets None)
         raise NotImplementedError
