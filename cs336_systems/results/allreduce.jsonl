@@ -1,0 +1,8 @@
+{"backend": "gloo", "world_size": 2, "size_mb": 1, "mean_ms": 0.24630197882652283, "max_rank_mean_ms": 0.24808740615844727, "std_ms_rank0": 0.03665991045137879, "busbw_GBps": 4.226639377777606}
+{"backend": "gloo", "world_size": 2, "size_mb": 10, "mean_ms": 2.7901281118392944, "max_rank_mean_ms": 2.790562391281128, "std_ms_rank0": 0.16070353443814292, "busbw_GBps": 3.7575794874760207}
+{"backend": "gloo", "world_size": 2, "size_mb": 100, "mean_ms": 26.51884937286377, "max_rank_mean_ms": 26.521669387817383, "std_ms_rank0": 1.7370647786726834, "busbw_GBps": 3.9536576098096563}
+{"backend": "gloo", "world_size": 2, "size_mb": 1024, "mean_ms": 247.20972442626953, "max_rank_mean_ms": 247.21044921875, "std_ms_rank0": 13.667025227952278, "busbw_GBps": 4.343432194687993}
+{"backend": "gloo", "world_size": 4, "size_mb": 1, "mean_ms": 0.930738553404808, "max_rank_mean_ms": 0.9458999037742615, "std_ms_rank0": 0.07292689479570244, "busbw_GBps": 1.6628228776893534}
+{"backend": "gloo", "world_size": 4, "size_mb": 10, "mean_ms": 8.158774375915527, "max_rank_mean_ms": 8.18302059173584, "std_ms_rank0": 0.7706607539315515, "busbw_GBps": 1.9221068581795575}
+{"backend": "gloo", "world_size": 4, "size_mb": 100, "mean_ms": 67.5283432006836, "max_rank_mean_ms": 67.55253601074219, "std_ms_rank0": 9.10113422851607, "busbw_GBps": 2.3283567026260625}
+{"backend": "gloo", "world_size": 4, "size_mb": 1024, "mean_ms": 815.6196136474609, "max_rank_mean_ms": 815.7958984375, "std_ms_rank0": 353.5913040915294, "busbw_GBps": 1.9742839343576237}
